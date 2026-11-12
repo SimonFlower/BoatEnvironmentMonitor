@@ -136,3 +136,43 @@ so the +5V rail is active before plugging the USB cable into your PC.
 Standalone Operation: When you plan to run the (Nucleo) board from the 5V supply 
 without a USB cable connected, remove/open solder bridge SB9 to prevent the 
 unpowered ST-LINK from holding the main MCU in reset.
+
+## Veroboard layout
+
+Total 35 tracks
+
+- Track 1: 12V switched power
+- Track 2: Battery 1 12V - unswitched 12V power / 5V regulated power
+- Track 3: Battery 1 Gnd - system Gnd
+- Track 4: 3.3V from Nucleo board
+- Track 5: Battery 2 12V
+- Track 6: Battery 2 Gnd
+- Track 7:
+- Track 8: Battery 3 12V
+- Track 9: Battery 3 Gnd
+- Track 10:
+- Track 11: DHT22 1
+- Track 12: DHT22 1
+- Track 13: DHT22 1
+- Track 14: DHT22 1
+- Track 15:
+- Track 16: DHT22 2
+- Track 17: DHT22 2
+- Track 18: DHT22 2
+- Track 19: DHT22 2
+- Track 20:
+- Track 21: DHT22 3
+- Track 22: DHT22 3
+- Track 23: DHT22 3
+- Track 24: DHT22 3
+- Track 25:
+- Track 26: DHT22 4
+- Track 27: DHT22 4
+- Track 28: DHT22 4
+- Track 29: DHT22 4
+- Track 30:
+- Track 31: DHT22 5
+- Track 32: DHT22 5
+- Track 33: DHT22 5
+- Track 34: DHT22 5
+- Track 35:
