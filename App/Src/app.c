@@ -41,7 +41,6 @@ for (int count=0; count<10; count++) {
 	uint16_t adc_readings [4];
 	adc_status = ADCTakeReadings (10, adc_readings);
 }
-BlinkLEDForever (adc_status ? LED_SUCCESS : LED_ADC_ERROR, WatchdogCallback); 
 
 	// Run the command processor - this may change the configuration
 	CommandProcesser (config, true, 4000, WatchdogCallback);
