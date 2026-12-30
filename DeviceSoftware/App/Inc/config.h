@@ -7,8 +7,11 @@
 
 #include "stm32l4xx_hal.h"
 
-// an identifier used to check the validity of the configuration data
-#define CONFIG_MAGIC_NUMBER	0x1f2e3d4e
+// An identifier used to check the validity of the configuration data.
+// Each time the configuration structure (below) changes, change the
+// magic number to invalidate any stored configuration with a
+// different structure
+#define CONFIG_MAGIC_NUMBER	0x12340001
 
 // sizes for the string fields in the configuration data
 #define CFG_APN_LEN					64
@@ -23,12 +26,14 @@
 typedef struct {
 	// an identifier used to check the validity of the data
 	uint32_t magic_no;
-	// the amount of debugging inormation to log
+	// the amount of debugging information to log
 	uint8_t debug_level;
 	// a flag that shows whether the configuration was loaded 
 	// from flash or used default values - this is status rather
 	// than configuration
 	bool loaded_from_flash;
+	// the number of minutes between readings
+	uint16_t mins_between_readings;
 	// the mobile network Access Point Name
 	char apn [CFG_APN_LEN];
 	// IP names or addresses of HTP (time synchronisation) hosts

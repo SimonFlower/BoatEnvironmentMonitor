@@ -1,0 +1,11 @@
+#ifndef RTC_H
+#define RTC_H
+
+#include <time.h>
+#include <stdbool.h>
+
+bool RTC_SetFromTimeT(time_t epoch_utc);
+bool RTC_IsTimePlausible(void);
+bool RTC_CalcNextTimeOfDay(uint32_t minutes, uint8_t *hour, uint8_t *minute, uint8_t *second);
+
+#endif /* RTC_H */

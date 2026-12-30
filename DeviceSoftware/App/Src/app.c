@@ -8,6 +8,7 @@
 
 #include "user_io.h"
 #include "config.h"
+#include "rtc.h"
 #include "modem_at.h"
 #include "app_iwdg.h"
 #include "dht22.h"
@@ -22,6 +23,7 @@
 static bool ModemServiceUp (ConfigData_t *config, int n_retries);
 static bool ModemServiceDown (void);
 static void WatchdogCallback (void);
+static bool readAllDHT22 (DHT22Reading_t *dht22_readings, int *n_dht22_readings);
 
 /**
  * @brief the main application, called from the main function that is
@@ -35,79 +37,85 @@ void App (void) {
 	bool user_io_status = UserIOInit (config->debug_level);
 	printf ("\r\nBoat Environment Monitor starting\r\n");
 
-// Read ADC channels
-bool adc_status;
-for (int count=0; count<10; count++) {
-	uint16_t adc_readings [4];
-	adc_status = ADCTakeReadings (10, adc_readings);
-}
-
 	// Run the command processor - this may change the configuration
 	CommandProcesser (config, true, 4000, WatchdogCallback);
 
-	// Bring up the modem
-	printf ("App: Setting up modem\r\n");
-	bool modem_service_up = ModemServiceUp (config, 3);
+	// Main program loop
+	while (true) {
+		// Announce the start of a set of readings
+		printf ("App: Taking readings\r\n");
 
-	// even if the modem isn't available, it may still be possible to read its real-time clock
-	time_t rtc_time;
-	bool status = ModemGetRTCTime (&rtc_time, 3);
-	// if the real-time clock is before 2026-01-01T00:00:00 then assume it
-	// has never been set, and so isn't usable
-    bool modem_clock_valid = true;
-	if (rtc_time < EPOCH_START_2026)
-		modem_clock_valid = false;
+		// Bring up the modem
+		printf ("App: Setting up modem\r\n");
+		bool modem_service_up = ModemServiceUp (config, 3);
 
-	// read DHT22 sensors until a NO_SENSOR return from the reading function
-	printf ("App: Reading DLT22 sensors\r\n");
-	DHT22Reading_t dht22_readings [N_DHT22_SENSORS];
-	int n_dht22_readings = 0;
-	bool dht22_clock_valid = DHT22Init ();
-	bool dht22_status = true;
-	if (dht22_clock_valid) {
-		bool continue_reading = true;
-		for (DHT22SensorID_t sensor = DHT22_1; (sensor < N_DHT22_SENSORS) && continue_reading; sensor++) {
-			DHT22ReadingStatus_t rd_status = DHT22TakeReading (sensor, &(dht22_readings[n_dht22_readings]));
-			switch (rd_status) {
-				case DHT22_READING_OK:
-					n_dht22_readings += 1;
-					break;
-				case DHT22_NO_SENSOR:
-					// the "no sensor" return is used to automatically detect
-					// whether a sensor is present - sensors must be connected
-					// in order starting at number 1
-					continue_reading = false;
-					break;
-				default:
-					continue_reading = false;
-					dht22_status = false;
-			}
+		// even if the modem isn't available, it may still be possible to read its real-time clock
+		time_t rtc_time;
+		bool status = ModemGetRTCTime (&rtc_time, 3);
+		bool modem_clock_valid = false;
+		bool rtc_clock_valid = false;
+		// if the real-time clock is before 2026-01-01T00:00:00 then assume it
+		// has never been set, and so isn't usable
+		if (rtc_time > EPOCH_START_2026) {
+			modem_clock_valid = true;
+			// set the STM32 real-time clock from the modem clock
+			if (RTC_SetFromTimeT (rtc_time) && RTC_IsTimePlausible ())
+				rtc_clock_valid = true;
 		}
-	}	
 
-	// bring down the modem
-	printf ("App: Bringing down modem\r\n");
-    status = ModemServiceDown ();
-	if (! status)
-		modem_service_up = false;
+		// Read ADC channels
+		// TODO: it looks like this isn't working
+		// perhaps because the results differ on each reading?
+		bool adc_status;
+		for (int count=0; count<10; count++) {
+			uint16_t adc_readings [N_ADC_SENSORS];
+			adc_status = ADCTakeReadings (10, adc_readings);
+		}
 
-	// end of program
-	printf ("App: Program finished, status:\r\n"); 
-	printf ("  User IO status: %s\r\n", user_io_status ? "good" : "failed to initialise");
-	printf ("  Modem RTC clock: %s\r\n", modem_clock_valid ? "valid" : "not valid");
-	printf ("  Modem service: %s\r\n", modem_service_up ? "up" : "not up");
-	printf ("  DHT22 clock: %s\r\n", dht22_clock_valid ? "valid" : "not valid");
-	printf ("  DHT22 status: %s\r\n", dht22_status ? "ok" : "not ok");
-	printf ("  Number of DHT22 readings: %d\r\n", n_dht22_readings);
+		// read DHT22 sensors until a NO_SENSOR return from the reading function
+		printf ("App: Reading DLT22 sensors\r\n");
+		DHT22Reading_t dht22_readings [N_DHT22_SENSORS];
+		int n_dht22_readings = 0;
+		bool dht22_status = readAllDHT22 (dht22_readings, &n_dht22_readings) {
 
-	// work out what to display on the LED
-	LEDPattern_t pattern;
-	if (! modem_clock_valid) pattern = LED_CLOCK_ERROR;
-	else if (! modem_service_up) pattern = LED_MODEM_ERROR;
-	else if (! dht22_clock_valid) pattern = LED_CLOCK_ERROR;
-	else if (! dht22_status) pattern = LED_DHT22_ERROR;
-	else pattern = LED_SUCCESS;
-	BlinkLEDForever (pattern, WatchdogCallback);	
+		// bring down the modem
+		printf ("App: Bringing down modem\r\n");
+		status = ModemServiceDown ();
+		if (! status)
+			modem_service_up = false;
+
+		// end of program
+		printf ("App: Reading set finished, status:\r\n"); 
+		printf ("  User IO status: %s\r\n", user_io_status ? "good" : "failed to initialise");
+		printf ("  Modem RTC clock: %s\r\n", modem_clock_valid ? "valid" : "not valid");
+		printf ("  CPU RTC clock: %s\r\n", rtc_clock_valid ? "valid" : "not valid");
+		printf ("  Modem service: %s\r\n", modem_service_up ? "up" : "not up");
+		printf ("  DHT22 clock: %s\r\n", dht22_clock_valid ? "valid" : "not valid");
+		printf ("  DHT22 status: %s\r\n", dht22_status ? "ok" : "not ok");
+		printf ("  Number of DHT22 readings: %d\r\n", n_dht22_readings);
+
+		// work out what to display on the LED
+		LEDPattern_t pattern;
+		if (! modem_clock_valid) pattern = LED_CLOCK_ERROR;
+		else if (! modem_service_up) pattern = LED_MODEM_ERROR;
+		else if (! dht22_clock_valid) pattern = LED_CLOCK_ERROR;
+		else if (! dht22_status) pattern = LED_DHT22_ERROR;
+		else pattern = LED_SUCCESS;
+		BlinkLED (pattern, WatchdogCallback);
+
+		// go to sleep
+		bool sleep_by_date = false;
+		PrepareForStop2 ();
+		if (rtc_clock_valid) {
+			uint8_t hour, minute, second;
+			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &min, &sec))
+				sleep_by_date = SleepStop2_UntilTimeOfDay(&hour, &min, &sec);
+		}
+		if (! sleep_by_date) {
+			SleepStop2_ForMinutes (config->mins_between_readings);
+		}
+
+	}
 }
 
 /**
@@ -183,6 +191,41 @@ static bool ModemServiceDown (void) {
 	ModemStop ();
 
 	return modem_status;
+}
+
+/**
+ * @brief read all available DHT22 sensors
+ * @param dht22_readings an array of readings, must be at least N_DHT22_SENSORS long
+ * @param n_dht22_readings the number of sensors that have been read
+ * @return true if sensors were read OK, false otherwise
+ */
+static bool readAllDHT22 (DHT22Reading_t *dht22_readings, int *n_dht22_readings) {
+	*n_dht22_readings = ;
+	if (! DHT22Init ())
+		return false;
+
+	bool dht22_status = true;
+	if (dht22_clock_valid) {
+		bool continue_reading = true;
+		for (DHT22SensorID_t sensor = DHT22_1; (sensor < N_DHT22_SENSORS) && continue_reading; sensor++) {
+			DHT22ReadingStatus_t rd_status = DHT22TakeReading (sensor, dht22_readings + *n_dht22_readings);
+			switch (rd_status) {
+				case DHT22_READING_OK:
+					*n_dht22_readings += 1;
+					break;
+				case DHT22_NO_SENSOR:
+					// the "no sensor" return is used to automatically detect
+					// whether a sensor is present - sensors must be connected
+					// in order starting at number 1
+					continue_reading = false;
+					break;
+				default:
+					continue_reading = false;
+					dht22_status = false;
+			}
+		}
+	}	
+	return dht22_status;
 }
 
 /**

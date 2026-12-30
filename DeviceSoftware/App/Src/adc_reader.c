@@ -20,13 +20,13 @@ extern ADC_HandleTypeDef hadc1;
 /**
  * @brief Take a set of ADC readings
  * @param timeout The time to wait for the readings, in mS
- * @param readings an array of 4 integers to put the readings into
+ * @param readings an array of N_ADC_SENSORS integers to put the readings into
  * @retval true if the readings were retrieved OK
  */
 bool ADCTakeReadings (int timeout, uint16_t *readings) {
 	adc_complete = false;
 	conv_err = false;
-	HAL_ADC_Start_DMA(&hadc1, (uint32_t *) readings, 4);
+	HAL_ADC_Start_DMA(&hadc1, (uint32_t *) readings, N_ADC_SENSORS);
 
 	uint32_t start = HAL_GetTick();
 	while ((HAL_GetTick() - start) < timeout) {
