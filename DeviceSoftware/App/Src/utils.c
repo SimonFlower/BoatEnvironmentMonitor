@@ -130,3 +130,24 @@ size_t get_next_token(const char *str, size_t *whitespace_len) {
     return token_len;
 }
 
+uint32_t TimeToSeconds(uint8_t hours, uint8_t minutes, uint8_t seconds) {
+    return ((uint32_t)hours * 3600U) + ((uint32_t)minutes * 60U) + (uint32_t)seconds;
+}
+
+uint8_t DaysInMonth(uint8_t year_2digit, uint8_t month) {
+    static const uint8_t days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+
+    if (month < 1U || month > 12U) {
+        return 30U;
+    }
+
+    if (month == 2U) {
+        /* 2000-2099 leap-year check (matches STM32 RTC 2-digit year convention) */
+        uint16_t year = 2000U + (uint16_t)year_2digit;
+        bool leap = ((year % 4U) == 0U) && (((year % 100U) != 0U) || ((year % 400U) == 0U));
+        return leap ? 29U : 28U;
+    }
+
+    return days[month - 1U];
+}
+

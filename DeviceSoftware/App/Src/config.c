@@ -33,6 +33,7 @@ void SetConfigDefaults (void) {
 	config_data.magic_no = CONFIG_MAGIC_NUMBER;
 	config_data.debug_level = 5;
 	config_data.loaded_from_flash = false;
+	config_data.mins_between_readings = 1;
 	strncpy_term (config_data.apn, "TM", CFG_APN_LEN);
 	strncpy_term (config_data.htp_hosts[0], "www.google.com", CFG_HTP_HOST_LEN);
 	strncpy_term (config_data.htp_hosts[1], "www.cloudflare.com", CFG_HTP_HOST_LEN);
