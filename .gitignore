@@ -1,5 +1,5 @@
 # Compiler build products
-CubeMX/build/
+DeviceSoftware/CubeMX/build/
 
 # KiCad user preferences
 Electronics/kicad/*.kicad_prl
