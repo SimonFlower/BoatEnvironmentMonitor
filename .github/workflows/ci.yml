@@ -33,4 +33,4 @@ jobs:
             -i CubeMX App
 
       - name: Check Flash/RAM usage
-        run: arm-none-eabi-size DeviceSoftware/CubeMX/build/CubeMX.elf
+        run: arm-none-eabi-size CubeMX/build/CubeMX.elf
