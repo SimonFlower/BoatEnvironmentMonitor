@@ -43,19 +43,19 @@ bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) 
     RTC_AlarmTypeDef sAlarm = {0};
 
     if (hours > 23U || minutes > 59U || seconds > 59U) {
-        DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay parameter error %d", status); 
+        DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay parameter error"); 
         return false;
     }
 
     /* Read current date first to lock shadow registers (STM32 RTC requirement) */
     HAL_StatusTypeDef status = HAL_RTC_GetTime(&hrtc, &now_time, RTC_FORMAT_BIN);
     if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_GetTime error %d", status); 
+        DebugPrint (2, true, true, "HAL_RTC_GetTime error: %d", status); 
         return false;
     }
     status = HAL_RTC_GetDate(&hrtc, &now_date, RTC_FORMAT_BIN);
     if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_GetDate error %d", status); 
+        DebugPrint (2, true, true, "HAL_RTC_GetDate error: %d", status); 
         return false;
     }
 
@@ -91,7 +91,7 @@ bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) 
 
     status = HAL_RTC_SetAlarm_IT(&hrtc, &sAlarm, RTC_FORMAT_BIN);
     if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_SetAlarm_IT error %d", status); 
+        DebugPrint (2, true, true, "HAL_RTC_SetAlarm_IT error: %d", status); 
         return false;
     }
 
@@ -116,7 +116,7 @@ bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) 
  */
 bool SleepStop2_ForMinutes(uint32_t minutes) {
     if (minutes == 0U) {
-        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error %d", status); 
+        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error"); 
         return HAL_OK;
     }
 
@@ -140,7 +140,7 @@ bool SleepStop2_ForMinutes(uint32_t minutes) {
 
         HAL_StatusTypeDef status = HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, counter_val, RTC_WAKEUPCLOCK_CK_SPRE_16BITS);
         if (status != HAL_OK) {
-            DebugPrint (2, true, true, "HAL_RTCEx_SetWakeUpTimer_IT error %d", status); 
+            DebugPrint (2, true, true, "HAL_RTCEx_SetWakeUpTimer_IT error: %d", status); 
             HAL_ResumeTick();
             return false;
         }

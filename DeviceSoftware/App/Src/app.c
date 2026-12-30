@@ -8,7 +8,8 @@
 
 #include "user_io.h"
 #include "config.h"
-#include "rtc.h"
+#include "sleep.h"
+#include "rtc_stm32.h"
 #include "modem_at.h"
 #include "app_iwdg.h"
 #include "dht22.h"
@@ -42,8 +43,7 @@ void App (void) {
 
 	// Main program loop
 	while (true) {
-		// Announce the start of a set of readings
-		printf ("App: Taking readings\r\n");
+		printf ("App: Taking a set of readings\r\n");
 
 		// Bring up the modem
 		printf ("App: Setting up modem\r\n");
@@ -76,7 +76,7 @@ void App (void) {
 		printf ("App: Reading DLT22 sensors\r\n");
 		DHT22Reading_t dht22_readings [N_DHT22_SENSORS];
 		int n_dht22_readings = 0;
-		bool dht22_status = readAllDHT22 (dht22_readings, &n_dht22_readings) {
+		bool dht22_status = readAllDHT22 (dht22_readings, &n_dht22_readings);
 
 		// bring down the modem
 		printf ("App: Bringing down modem\r\n");
@@ -90,7 +90,7 @@ void App (void) {
 		printf ("  Modem RTC clock: %s\r\n", modem_clock_valid ? "valid" : "not valid");
 		printf ("  CPU RTC clock: %s\r\n", rtc_clock_valid ? "valid" : "not valid");
 		printf ("  Modem service: %s\r\n", modem_service_up ? "up" : "not up");
-		printf ("  DHT22 clock: %s\r\n", dht22_clock_valid ? "valid" : "not valid");
+		printf ("  ADC status: %s\r\n", adc_status ? "ok" : "not ok");
 		printf ("  DHT22 status: %s\r\n", dht22_status ? "ok" : "not ok");
 		printf ("  Number of DHT22 readings: %d\r\n", n_dht22_readings);
 
@@ -98,20 +98,23 @@ void App (void) {
 		LEDPattern_t pattern;
 		if (! modem_clock_valid) pattern = LED_CLOCK_ERROR;
 		else if (! modem_service_up) pattern = LED_MODEM_ERROR;
-		else if (! dht22_clock_valid) pattern = LED_CLOCK_ERROR;
+		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else if (! dht22_status) pattern = LED_DHT22_ERROR;
 		else pattern = LED_SUCCESS;
-		BlinkLED (pattern, WatchdogCallback);
+		BlinkLED (pattern);
 
 		// go to sleep
 		bool sleep_by_date = false;
 		PrepareForStop2 ();
 		if (rtc_clock_valid) {
 			uint8_t hour, minute, second;
-			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &min, &sec))
-				sleep_by_date = SleepStop2_UntilTimeOfDay(&hour, &min, &sec);
+			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &minute, &second)) {
+				printf ("App: sleeping until %02d:%02d:%02d\r\n", hour, minute, second);
+				sleep_by_date = SleepStop2_UntilTimeOfDay(hour, minute, second);
+			}
 		}
 		if (! sleep_by_date) {
+			printf ("App: sleeping for %d minutes\r\n", config->mins_between_readings);
 			SleepStop2_ForMinutes (config->mins_between_readings);
 		}
 
@@ -200,31 +203,29 @@ static bool ModemServiceDown (void) {
  * @return true if sensors were read OK, false otherwise
  */
 static bool readAllDHT22 (DHT22Reading_t *dht22_readings, int *n_dht22_readings) {
-	*n_dht22_readings = ;
+	*n_dht22_readings = 0;
 	if (! DHT22Init ())
 		return false;
 
 	bool dht22_status = true;
-	if (dht22_clock_valid) {
-		bool continue_reading = true;
-		for (DHT22SensorID_t sensor = DHT22_1; (sensor < N_DHT22_SENSORS) && continue_reading; sensor++) {
-			DHT22ReadingStatus_t rd_status = DHT22TakeReading (sensor, dht22_readings + *n_dht22_readings);
-			switch (rd_status) {
-				case DHT22_READING_OK:
-					*n_dht22_readings += 1;
-					break;
-				case DHT22_NO_SENSOR:
-					// the "no sensor" return is used to automatically detect
-					// whether a sensor is present - sensors must be connected
-					// in order starting at number 1
-					continue_reading = false;
-					break;
-				default:
-					continue_reading = false;
-					dht22_status = false;
-			}
+	bool continue_reading = true;
+	for (DHT22SensorID_t sensor = DHT22_1; (sensor < N_DHT22_SENSORS) && continue_reading; sensor++) {
+		DHT22ReadingStatus_t rd_status = DHT22TakeReading (sensor, dht22_readings + *n_dht22_readings);
+		switch (rd_status) {
+			case DHT22_READING_OK:
+				*n_dht22_readings += 1;
+				break;
+			case DHT22_NO_SENSOR:
+				// the "no sensor" return is used to automatically detect
+				// whether a sensor is present - sensors must be connected
+				// in order starting at number 1
+				continue_reading = false;
+				break;
+			default:
+				continue_reading = false;
+				dht22_status = false;
 		}
-	}	
+	}
 	return dht22_status;
 }
 

@@ -7,6 +7,8 @@
 
 #include "stm32l4xx_hal.h"
 
+#include "rtc_stm32.h"
+
 #define RTC_MAGIC_VALID     0x32F2U
 #define RTC_MIN_VALID_YEAR  26U      /* 2026 in STM32 2-digit RTC year */
 

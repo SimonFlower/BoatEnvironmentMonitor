@@ -6,7 +6,7 @@
 #include "stm32l4xx_hal.h"
 
 #include "user_io.h"
-#include "adc.h"
+#include "adc_reader.h"
 
 // A flag to show that the conversion has completed
 static volatile bool adc_complete = false;
