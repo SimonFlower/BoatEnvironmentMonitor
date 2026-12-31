@@ -28,8 +28,12 @@ long_line_column=72
 
 [files]
 current_page=1
-FILE_NAME_0=40;None;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fnotepad;0;4
-FILE_NAME_1=54;None;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2F.gitignore;0;4
+FILE_NAME_0=494;None;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fnotepad;0;4
+FILE_NAME_1=4073;C;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2FDeviceSoftware%2FApp%2FSrc%2Fapp.c;0;4
+FILE_NAME_2=3314;C;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2FDeviceSoftware%2FApp%2FSrc%2Fdht22.c;0;4
+FILE_NAME_3=238;C;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2FDeviceSoftware%2FApp%2FSrc%2Frtc_stm32.c;0;4
+FILE_NAME_4=1262;C;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2FDeviceSoftware%2FApp%2FSrc%2Fsleep.c;0;4
+FILE_NAME_5=90;C++;0;EUTF-8;1;1;0;%2Fhome%2Fsmf%2Fsoftware%2FBoatEnvironmentMonitor%2FDeviceSoftware%2FApp%2FInc%2Futils.h;0;4
 
 [VTE]
 last_dir=/home/smf

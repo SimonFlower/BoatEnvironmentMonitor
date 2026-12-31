@@ -90,6 +90,7 @@ void App (void) {
 		printf ("  Modem RTC clock: %s\r\n", modem_clock_valid ? "valid" : "not valid");
 		printf ("  CPU RTC clock: %s\r\n", rtc_clock_valid ? "valid" : "not valid");
 		printf ("  Modem service: %s\r\n", modem_service_up ? "up" : "not up");
+		printf ("  ADC status: %s\r\n", adc_status ? "ok" : "not ok");
 		printf ("  DHT22 status: %s\r\n", dht22_status ? "ok" : "not ok");
 		printf ("  ADC status: %s\r\n", adc_status ? "ok" : "not ok");
 		printf ("  Number of DHT22 readings: %d\r\n", n_dht22_readings);
@@ -98,6 +99,7 @@ void App (void) {
 		LEDPattern_t pattern;
 		if (! modem_clock_valid) pattern = LED_CLOCK_ERROR;
 		else if (! modem_service_up) pattern = LED_MODEM_ERROR;
+		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else if (! dht22_status) pattern = LED_DHT22_ERROR;
 		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else pattern = LED_SUCCESS;
@@ -108,10 +110,13 @@ void App (void) {
 		PrepareForStop2 ();
 		if (rtc_clock_valid) {
 			uint8_t hour, minute, second;
-			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &minute, &second))
+			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &minute, &second)) {
+				printf ("App: sleeping until %02d:%02d:%02d\r\n", hour, minute, second);
 				sleep_by_date = SleepStop2_UntilTimeOfDay(hour, minute, second);
+			}
 		}
 		if (! sleep_by_date) {
+			printf ("App: sleeping for %d minutes\r\n", config->mins_between_readings);
 			SleepStop2_ForMinutes (config->mins_between_readings);
 		}
 
