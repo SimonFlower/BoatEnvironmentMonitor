@@ -267,7 +267,7 @@ void CommandProcesser (ConfigData_t * config, bool query_user, uint32_t timeout,
 bool UserIOQuery (char *msg, void (*periodic_cb)(void)) {
 	printf ("%s - do you want to continue? Press \"y\" or \"n\" and ENTER: ", msg);
 	bool done = false;
-	bool answer;
+	bool answer = false;
 	while (! done) {
 		char line [20];
 		while (! UserIOReadLine (line, sizeof (line))) {
@@ -320,7 +320,7 @@ void PrintDiagnostics (void) {
 	extern TIM_HandleTypeDef htim2;
 
 	printf ("Diagnostics: \r\n");
-	printf ("  SYSCLK %lu, HCLK %lu, PCLK1 %lu\r\n", sysclk, hclk, pclk1);
+	printf ("  SYSCLK %lu, HCLK %lu, PCLK1 %lu\r\n", (unsigned long) sysclk, (unsigned long) hclk, (unsigned long) pclk1);
 	printf ("  TIM2 prescaler init %lu, current %lu\r\n", htim2.Init.Prescaler, TIM2->PSC);
 	printf ("  Configuration memory start / length): %p / %u\r\n",
 	        GetConfigMemAddr (), GetConfigMemSize ());
@@ -411,7 +411,7 @@ void DebugDump2 (uint8_t msg_level, const char *format, const uint32_t *array, i
 		printf (" [");
 		for (int count=0; count<len; count++) {
 			if (count > 0) printf (", ");
-			printf ("%lu", *(array + count));
+			printf ("%lu", (unsigned long) *(array + count));
 		}
 		printf ("]\r\n");
 	}

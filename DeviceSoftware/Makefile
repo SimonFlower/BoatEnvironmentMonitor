@@ -15,7 +15,7 @@ CUBEMX_DIR = CubeMX
 APP_C_SOURCES = $(shell pwd)/App/Src/app.c \
 			    $(shell pwd)/App/Src/config.c \
 			    $(shell pwd)/App/Src/user_io.c \
-			    $(shell pwd)/App/Src/rtc.c \
+			    $(shell pwd)/App/Src/rtc_stm32.c \
 			    $(shell pwd)/App/Src/sleep.c \
 			    $(shell pwd)/App/Src/dht22.c \
 			    $(shell pwd)/App/Src/adc_reader.c \
@@ -38,6 +38,11 @@ all: patch
 patch:
 	./patch_cubemx_makefile.sh
 	./patch_cubemx_link_script.sh
+
+check:
+	cppcheck --enable=warning,performance,portability \
+             --inline-suppr --error-exitcode=1 \
+             -i CubeMX App
 
 clean:
 	$(MAKE) -C $(CUBEMX_DIR) clean

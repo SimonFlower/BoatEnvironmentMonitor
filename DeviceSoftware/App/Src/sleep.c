@@ -43,7 +43,7 @@ bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) 
     RTC_AlarmTypeDef sAlarm = {0};
 
     if (hours > 23U || minutes > 59U || seconds > 59U) {
-        DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay parameter error %d", status); 
+        DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay parameter error"); 
         return false;
     }
 
@@ -116,7 +116,7 @@ bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) 
  */
 bool SleepStop2_ForMinutes(uint32_t minutes) {
     if (minutes == 0U) {
-        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error %d", status); 
+        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error"); 
         return HAL_OK;
     }
 

@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 char *str_upr (char *s);
 char *str_trim(char *str);

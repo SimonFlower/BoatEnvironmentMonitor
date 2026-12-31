@@ -187,7 +187,7 @@ bool UARTIsDMAUp (UartID_t id) {
 
 	// Check whether there has been an error and report it if there has
 	if (uart_ptr->huart_error_flag) {
-		printf("ERROR: UART %s error 0x%08lx\r\n", uart_ptr->name, uart_ptr->huart_error_code);
+		printf("ERROR: UART %s error 0x%08lx\r\n", uart_ptr->name, (unsigned long) uart_ptr->huart_error_code);
 		uart_ptr->huart_error_flag = false;
 	}
 	return uart_ptr->dma_transfers_up;
