@@ -31,8 +31,14 @@
 #define DEFAULT_TX_TIMEOUT			100
 #define DEFAULT_RX_TIMEOUT			TEN_SEC_TIMEOUT
 
+// time for the modem to shut down after AT+CPOF
+#define POWER_OFF_TIME  5000
+
 // flag to show whether modem has been started
 static bool modem_is_started = false;
+
+// callback used during lengthy operations, may be NULL
+static void (*at_periodic_cb)(void);
 
 /**
  * @brief initiaise the modem at command module
@@ -45,6 +51,8 @@ static bool modem_is_started = false;
  * @retval true if the module was initialised OK
  */
 bool ModemInit (void (*periodic_cb)(void)) {
+	at_periodic_cb = periodic_cb;
+
 	// initialise the low level functions
 	return ModemLLInit (DEFAULT_DRAIN_TIMEOUT, DEFAULT_TX_TIMEOUT, DEFAULT_RX_TIMEOUT, periodic_cb);
 }
@@ -83,7 +91,21 @@ bool ModemStop (void) {
 	bool status = true;
 
 	if (modem_is_started) {
-		// shutdown the low level functions
+		// power the modem off, otherwise it drains the battery while we sleep.
+		// AT+CPOF is used because, unlike a PWRKEY pulse, it can't turn
+		// an already-off modem back on
+		if (ModemLLTransactDT (true,
+		                       RESPONSE_LIST( { "ERROR", false } ),
+		                       RESPONSE_LIST( { "OK", false } ),
+		                       "AT+CPOF")) {
+			if (at_periodic_cb != NULL)
+				at_periodic_cb ();
+			HAL_Delay (POWER_OFF_TIME);
+		} else {
+			DebugPrint (1, true, true, "Modem did not accept power off");
+		}
+
+        // shutdown the low level functions
 		status = ModemLLStop ();
 		if (status)
 			modem_is_started = false;
@@ -568,8 +590,14 @@ bool ModemSyncToHTPTime (const char htp_hosts[][CFG_HTP_HOST_LEN], int n_htp_hos
 			status = ModemLLTransact (DEFAULT_DRAIN_TIMEOUT, DEFAULT_TX_TIMEOUT, ONE_MIN_TIMEOUT,
 									  true,
                                       RESPONSE_LIST( { "ERROR", false } ),
-									  RESPONSE_LIST( { "OK", false } ),
+									  // the result arrives after the OK
+									  RESPONSE_LIST( { "OK", false }, { "+CHTPUPDATE:", true } ),
 									  "AT+CHTPUPDATE");
+		if (status) {
+			int htp_error;
+			status = sscanf (ModemLLGetRxStoredBuffer(), "+CHTPUPDATE: %d", &htp_error) == 1
+			         && htp_error == 0;
+		}
 	}
 
 	DebugPrint (2, true, true, "Modem %s to network time", status ? "synced" : "*not* synced");
@@ -590,6 +618,7 @@ bool ModemSyncToHTPTime (const char htp_hosts[][CFG_HTP_HOST_LEN], int n_htp_hos
 bool ModemGetRTCTime (time_t *rtc_time, int n_retries) {
 
 	bool status = false;
+    *rtc_time = 0;
 	for (int retry=0; (retry<n_retries) && (! status); retry ++) {
 		status = ModemLLTransactDT (true,
                                     RESPONSE_LIST( { "ERROR", false } ),
@@ -614,9 +643,15 @@ bool ModemGetRTCTime (time_t *rtc_time, int n_retries) {
 		}
 	}
 
-	char *time_str = asctime(gmtime(rtc_time));
-	DebugPrint (2, true, true, "Modem RTC time %s: %.*s",
-	            status ? "retrieved ok" : "*not* retrieved ok", strlen (time_str) -1, time_str);
+	if (! status)
+		*rtc_time = 0;
+
+	char time_str [24] = "unknown";
+	struct tm *tm_ptr = status ? gmtime (rtc_time) : NULL;
+	if (tm_ptr != NULL)
+		strftime (time_str, sizeof (time_str), "%Y-%m-%d %H:%M:%S", tm_ptr);
+	DebugPrint (2, true, true, "Modem RTC time %s: %s",
+	            status ? "retrieved ok" : "*not* retrieved ok", time_str);
 
     return status;
 }

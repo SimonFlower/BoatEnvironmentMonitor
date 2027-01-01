@@ -7,18 +7,20 @@
 
 #include "user_io.h"
 #include "utils.h"
+#include "app_iwdg.h"
+#include "sleep.h"
+
+#define SECONDS_PER_DAY  86400UL
 
 extern RTC_HandleTypeDef hrtc;
 extern void SystemClock_Config(void);
 
-static volatile bool rtc_alarm_fired = false;
 static volatile bool rtc_wakeup_fired = false;
 
-void HAL_RTC_AlarmAEventCallback(RTC_HandleTypeDef *hrtc_cb) {
-    if (hrtc_cb->Instance == RTC) {
-        rtc_alarm_fired = true;
-    }
-}
+/* Private forward declarations */
+static void WaitForWakeUp(void);
+static bool StartWakeUpTimer(uint32_t period_sec);
+static bool SleepStop2_ForSeconds(uint32_t seconds);
 
 void HAL_RTCEx_WakeUpTimerEventCallback(RTC_HandleTypeDef *hrtc_cb) {
     if (hrtc_cb->Instance == RTC) {
@@ -26,136 +28,117 @@ void HAL_RTCEx_WakeUpTimerEventCallback(RTC_HandleTypeDef *hrtc_cb) {
     }
 }
 
+/* Stop 2 until the next wake-up timer event */
+static void WaitForWakeUp(void) {
+    while (!rtc_wakeup_fired) {
+        HAL_SuspendTick();
+        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        HAL_ResumeTick();           /* the clock setup needs the tick */
+        SystemClock_Config();
+        PingIWDG();
+    }
+    rtc_wakeup_fired = false;
+}
+
+/* (Re)start the auto-reloading 1 Hz wake-up timer */
+static bool StartWakeUpTimer(uint32_t period_sec) {
+    (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+    __HAL_RTC_WAKEUPTIMER_CLEAR_FLAG(&hrtc, RTC_FLAG_WUTF);
+    rtc_wakeup_fired = false;
+
+    HAL_StatusTypeDef status = HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, period_sec - 1U,
+                                   RTC_WAKEUPCLOCK_CK_SPRE_16BITS);
+    if (status != HAL_OK) {
+        DebugPrint (2, true, true, "HAL_RTCEx_SetWakeUpTimer_IT error %d", status);
+        return false;
+     }
+    return true;
+}
+
+/*
+ * Sleep in short chunks so that the watchdog, which keeps running in Stop 2,
+ * can be refreshed. The timer is only restarted for the final part chunk, to
+ * avoid accumulating up to 1s of error on every chunk.
+ */
+static bool SleepStop2_ForSeconds(uint32_t seconds) {
+    uint32_t chunks = seconds / IWDG_SLEEP_CHUNK_SEC;
+    uint32_t rest = seconds % IWDG_SLEEP_CHUNK_SEC;
+    bool ok = true;
+
+    PingIWDG();
+    if (chunks > 0U) {
+        ok = StartWakeUpTimer(IWDG_SLEEP_CHUNK_SEC);
+        while (ok && chunks-- > 0U) {
+            WaitForWakeUp();
+        }
+    }
+    if (ok && rest > 0U) {
+        ok = StartWakeUpTimer(rest);
+        if (ok) {
+            WaitForWakeUp();
+        }
+    }
+    (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+
+    /* The calendar shadow registers are stale after Stop mode */
+    __HAL_RTC_WRITEPROTECTION_DISABLE(&hrtc);
+    (void)HAL_RTC_WaitForSynchro(&hrtc);
+    __HAL_RTC_WRITEPROTECTION_ENABLE(&hrtc);
+
+    return ok;
+}
+
 /**
- * @brief  Enter STM32L4 Stop 2 mode until a wall-clock time of day (today, or
- *         tomorrow if the target time is earlier than the current RTC time).
+ * @brief  Stop 2 until a time of day, which must be less than 12 hours ahead.
+ *         A time that has just passed returns immediately.
  * 
  * This function requires the STM32 real-time clock to be working
  * 
  * @param  hours    0..23 (24-hour format)
  * @param  minutes  0..59
  * @param  seconds  0..59
- * @return true on normal wakeup, or false.
+ * @return true on success
  */
 bool SleepStop2_UntilTimeOfDay(uint8_t hours, uint8_t minutes, uint8_t seconds) {
     RTC_TimeTypeDef now_time = {0};
     RTC_DateTypeDef now_date = {0};
-    RTC_AlarmTypeDef sAlarm = {0};
 
     if (hours > 23U || minutes > 59U || seconds > 59U) {
         DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay parameter error"); 
         return false;
     }
 
-    /* Read current date first to lock shadow registers (STM32 RTC requirement) */
-    HAL_StatusTypeDef status = HAL_RTC_GetTime(&hrtc, &now_time, RTC_FORMAT_BIN);
-    if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_GetTime error: %d", status); 
-        return false;
-    }
-    status = HAL_RTC_GetDate(&hrtc, &now_date, RTC_FORMAT_BIN);
-    if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_GetDate error: %d", status); 
+    /* Time must be read first; reading the date unlocks the shadow registers */
+    if (HAL_RTC_GetTime(&hrtc, &now_time, RTC_FORMAT_BIN) != HAL_OK ||
+        HAL_RTC_GetDate(&hrtc, &now_date, RTC_FORMAT_BIN) != HAL_OK) {
+        DebugPrint (2, true, true, "SleepStop2_UntilTimeOfDay RTC read error");
         return false;
     }
 
     uint32_t now_sec    = TimeToSeconds(now_time.Hours, now_time.Minutes, now_time.Seconds);
     uint32_t target_sec = TimeToSeconds(hours, minutes, seconds);
+    uint32_t delta = (target_sec + SECONDS_PER_DAY - now_sec) % SECONDS_PER_DAY;
 
-    uint8_t alarm_day = now_date.Date;
-
-    /* If target time is strictly before current time, roll over to tomorrow */
-    if (target_sec < now_sec) {
-        uint8_t max_day = DaysInMonth(now_date.Year, now_date.Month);
-        alarm_day = (now_date.Date < max_day) ? (now_date.Date + 1U) : 1U;
+    if (delta == 0U || delta > SECONDS_PER_DAY / 2U) {
+        return true;
     }
 
-    /* Cancel any pending alarm before reprogramming */
-    (void)HAL_RTC_DeactivateAlarm(&hrtc, RTC_ALARM_A);
-    __HAL_RTC_ALARM_CLEAR_FLAG(&hrtc, RTC_FLAG_ALRAF);
-
-    sAlarm.AlarmTime.Hours          = hours;
-    sAlarm.AlarmTime.Minutes        = minutes;
-    sAlarm.AlarmTime.Seconds        = seconds;
-    sAlarm.AlarmTime.SubSeconds     = 0;
-    sAlarm.AlarmTime.DayLightSaving = RTC_DAYLIGHTSAVING_NONE;
-    sAlarm.AlarmTime.StoreOperation = RTC_STOREOPERATION_RESET;
-
-    sAlarm.AlarmMask            = RTC_ALARMMASK_NONE; /* Match Date + H:M:S */
-    sAlarm.AlarmSubSecondMask   = RTC_ALARMSUBSECONDMASK_ALL;
-    sAlarm.AlarmDateWeekDaySel  = RTC_ALARMDATEWEEKDAYSEL_DATE;
-    sAlarm.AlarmDateWeekDay     = alarm_day;
-    sAlarm.Alarm                = RTC_ALARM_A;
-
-    rtc_alarm_fired = false;
-
-    status = HAL_RTC_SetAlarm_IT(&hrtc, &sAlarm, RTC_FORMAT_BIN);
-    if (status != HAL_OK) {
-        DebugPrint (2, true, true, "HAL_RTC_SetAlarm_IT error: %d", status); 
-        return false;
-    }
-
-    HAL_SuspendTick();
-
-    while (!rtc_alarm_fired) {
-        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-        SystemClock_Config();
-    }
-
-    HAL_ResumeTick();
-    (void)HAL_RTC_DeactivateAlarm(&hrtc, RTC_ALARM_A);
-
-    return true;
+    /* +1s so an early first tick can't wake us before the target */
+    return SleepStop2_ForSeconds(delta + 1U);
 }
 
 /**
- * @brief  Enter STM32L4 Stop 2 mode for a given number of minutes using the
- *         RTC Wake-up Timer (1 Hz ck_spre clock).
+ * @brief  Stop 2 for a number of minutes
  * @param  minutes  Duration to sleep in minutes (0 returns immediately).
- * @return true on normal wakeup, or false.
+ * @return true on success
  */
 bool SleepStop2_ForMinutes(uint32_t minutes) {
     if (minutes == 0U) {
-        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error"); 
-        return HAL_OK;
+        DebugPrint (2, true, true, "SleepStop2_ForMinutes parameter error");
+        return false;
     }
 
-    /* Convert minutes to seconds (use 64-bit math to avoid overflow on large inputs) */
-    uint64_t remaining_sec = (uint64_t)minutes * 60ULL;
-
-    /* Suspend SysTick once before entering the sleep loop */
-    HAL_SuspendTick();
-
-    while (remaining_sec > 0ULL) {
-        /* Hardware WUT counter is 16-bit (max 65535 counts).
-         * With RTC_WAKEUPCLOCK_CK_SPRE_16BITS, each count is 1 second,
-         * and the interrupt fires after (WakeUpCounter + 1) seconds. */
-        uint32_t chunk_sec = (remaining_sec > 65536ULL) ? 65536U : (uint32_t)remaining_sec;
-        uint32_t counter_val = chunk_sec - 1U;
-
-        (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
-        __HAL_RTC_WAKEUPTIMER_CLEAR_FLAG(&hrtc, RTC_FLAG_WUTF);
-
-        rtc_wakeup_fired = false;
-
-        HAL_StatusTypeDef status = HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, counter_val, RTC_WAKEUPCLOCK_CK_SPRE_16BITS);
-        if (status != HAL_OK) {
-            DebugPrint (2, true, true, "HAL_RTCEx_SetWakeUpTimer_IT error: %d", status); 
-            HAL_ResumeTick();
-            return false;
-        }
-
-        while (!rtc_wakeup_fired) {
-            HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-            SystemClock_Config();
-        }
-
-        (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
-        remaining_sec -= chunk_sec;
-    }
-
-    HAL_ResumeTick();
-    return true;
+    return SleepStop2_ForSeconds(minutes * 60U);
 }
 
 void PrepareForStop2(void) {

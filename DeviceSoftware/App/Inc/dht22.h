@@ -1,13 +1,15 @@
 /* routines for reading from the DHT22 temperature and humidity sensor */
 
 #ifndef DHT22_H
-#define DHT22_h
+#define DHT22_H
+
+#include <stdbool.h>
 
 /** There are 5 DHT22 sensors */
-typedef enum { DHT22_1, DHT22_2, DHT22_3, DHT22_4, DHT22_5, N_DHT22_SENSORS} DHT22SensorID_t;
+typedef enum {DHT22_1, DHT22_2, DHT22_3, DHT22_4, DHT22_5, N_DHT22_SENSORS} DHT22SensorID_t;
 
 /** Return values from DHT22TakeReading() */
-typedef enum { DHT22_READING_OK, DHT22_NO_SENSOR, DHT22_ERROR } DHT22ReadingStatus_t;
+typedef enum {DHT22_READING_OK, DHT22_NO_SENSOR, DHT22_ERROR} DHT22ReadingStatus_t;
 
 /** a structure to hold a reading from a DHT22 sensor */
 typedef struct {

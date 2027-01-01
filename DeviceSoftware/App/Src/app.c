@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdbool.h>
+#include <time.h>
 
 #include "stm32l4xx_hal.h"
 
@@ -63,14 +64,24 @@ void App (void) {
 				rtc_clock_valid = true;
 		}
 
-		// Read ADC channels
-		// TODO: it looks like this isn't working
-		// perhaps because the results differ on each reading?
-		bool adc_status = false;
-		for (int count=0; count<10; count++) {
-			uint16_t adc_readings [N_ADC_SENSORS];
-			adc_status = ADCTakeReadings (10, adc_readings);
-		}
+		// Read the ADC channels, averaging several samples to reduce noise
+		uint32_t adc_sum [N_ADC_SENSORS] = {0};
+		unsigned int n_samples = 0;
+ 		for (int count=0; count<10; count++) {
+ 			uint16_t adc_readings [N_ADC_SENSORS];
+			if (ADCTakeReadings (10, adc_readings)) {
+				for (int i=0; i<N_ADC_SENSORS; i++)
+					adc_sum[i] += adc_readings[i];
+				n_samples++;
+			}
+			PingIWDG ();
+ 		}
+		bool adc_status = n_samples > 0;
+		if (adc_status)
+			printf ("App: ADC averages: %lu %lu %lu %lu\r\n",
+			        adc_sum[0] / n_samples, adc_sum[1] / n_samples,
+			        adc_sum[2] / n_samples, adc_sum[3] / n_samples);
+
 
 		// read DHT22 sensors until a NO_SENSOR return from the reading function
 		printf ("App: Reading DLT22 sensors\r\n");
@@ -104,22 +115,24 @@ void App (void) {
 		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else pattern = LED_SUCCESS;
 		BlinkLED (pattern);
+		PingIWDG ();
 
-		// go to sleep
-		bool sleep_by_date = false;
-		PrepareForStop2 ();
-		if (rtc_clock_valid) {
-			uint8_t hour, minute, second;
-			if (RTC_CalcNextTimeOfDay(config->mins_between_readings, &hour, &minute, &second)) {
+		// go to sleep - never allow a zero interval, which would spin
+		uint16_t mins = config->mins_between_readings ? config->mins_between_readings : 1;
+		bool slept = false;
+ 		PrepareForStop2 ();
+		// a time of day can only be used to align short intervals
+		if (rtc_clock_valid && mins <= 60) {
+ 			uint8_t hour, minute, second;
+			if (RTC_CalcNextTimeOfDay (mins, &hour, &minute, &second)) {
 				printf ("App: sleeping until %02d:%02d:%02d\r\n", hour, minute, second);
-				sleep_by_date = SleepStop2_UntilTimeOfDay(hour, minute, second);
+				slept = SleepStop2_UntilTimeOfDay (hour, minute, second);
 			}
-		}
-		if (! sleep_by_date) {
+ 		}
+		if (! slept) {
 			printf ("App: sleeping for %d minutes\r\n", config->mins_between_readings);
-			SleepStop2_ForMinutes (config->mins_between_readings);
+			SleepStop2_ForMinutes (mins);
 		}
-
 	}
 }
 
@@ -130,7 +143,7 @@ void App (void) {
 static bool ModemServiceUp (ConfigData_t *config, int n_retries) {
 	// Modem setup...
 	bool modem_status = false;
-	for (int n_retries = 0; (n_retries < 3) && (! modem_status); n_retries ++) {
+	for (int attempt = 0; (attempt < n_retries) && (! modem_status); attempt ++) {
 		// Initialise the modem data structures
 		modem_status = ModemInit (WatchdogCallback);
 		
@@ -176,8 +189,9 @@ static bool ModemServiceUp (ConfigData_t *config, int n_retries) {
 		if (modem_status)
 			modem_status = ModemSyncToHTPTime (config->htp_hosts, CFG_N_HTP_HOSTS, 3);
 			
-		// if there was a problem, shut the modem down
-		if (! modem_status)
+		// if there was a problem, restart the modem. After the last attempt it
+		// is left on so that its clock can still be read
+		if (! modem_status && (attempt + 1 < n_retries))
 			ModemStop ();
 	}
 	return modem_status;
@@ -187,15 +201,13 @@ static bool ModemServiceUp (ConfigData_t *config, int n_retries) {
  * @brief stop the Modem service
  */
 static bool ModemServiceDown (void) {
-	// bring down modem ...
-	bool modem_status = false;
-	for (int n_retries = 0; (n_retries < 3) && (! modem_status); n_retries ++) {
-		// bring down the modem's internet stack
-		modem_status = ModemCheckIPClosed (3);
-	}
+	bool status = true;
+	// only try to close the internet stack if it is actually open
+	if (ModemGetIPState () == IPSTAT_OPEN)
+		status = ModemCheckIPClosed (3);
 	ModemStop ();
 
-	return modem_status;
+	return status;
 }
 
 /**
@@ -234,10 +246,15 @@ static bool readAllDHT22 (DHT22Reading_t *dht22_readings, int *n_dht22_readings)
 /**
  * @brief an error handler used by CubeMX error handlers
  */
- void AppError (void) {
-	printf ("\r\nERROR: App error handler called\r\n");
+void AppError (void) {
+	printf ("\r\nERROR: App error handler called - restarting\r\n");
 
-	BlinkLEDForever (LED_SYSTEM_ERROR, WatchdogCallback);
+	// show the error, then restart: nobody is there to press reset
+	for (int count = 0; count < 3; count++) {
+		BlinkLED (LED_SYSTEM_ERROR);
+		PingIWDG ();
+	}
+	NVIC_SystemReset ();
 }
 
 /**
