@@ -8,8 +8,8 @@
 
 #include "user_io.h"
 #include "config.h"
-#include "sleep.h"
 #include "rtc_stm32.h"
+#include "sleep.h"
 #include "modem_at.h"
 #include "app_iwdg.h"
 #include "dht22.h"
@@ -66,7 +66,7 @@ void App (void) {
 		// Read ADC channels
 		// TODO: it looks like this isn't working
 		// perhaps because the results differ on each reading?
-		bool adc_status;
+		bool adc_status = false;
 		for (int count=0; count<10; count++) {
 			uint16_t adc_readings [N_ADC_SENSORS];
 			adc_status = ADCTakeReadings (10, adc_readings);
@@ -92,6 +92,7 @@ void App (void) {
 		printf ("  Modem service: %s\r\n", modem_service_up ? "up" : "not up");
 		printf ("  ADC status: %s\r\n", adc_status ? "ok" : "not ok");
 		printf ("  DHT22 status: %s\r\n", dht22_status ? "ok" : "not ok");
+		printf ("  ADC status: %s\r\n", adc_status ? "ok" : "not ok");
 		printf ("  Number of DHT22 readings: %d\r\n", n_dht22_readings);
 
 		// work out what to display on the LED
@@ -100,6 +101,7 @@ void App (void) {
 		else if (! modem_service_up) pattern = LED_MODEM_ERROR;
 		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else if (! dht22_status) pattern = LED_DHT22_ERROR;
+		else if (! adc_status) pattern = LED_ADC_ERROR;
 		else pattern = LED_SUCCESS;
 		BlinkLED (pattern);
 

@@ -39,6 +39,11 @@ patch:
 	./patch_cubemx_makefile.sh
 	./patch_cubemx_link_script.sh
 
+check:
+	cppcheck --enable=warning,performance,portability \
+             --inline-suppr --error-exitcode=1 \
+             -i CubeMX App
+
 clean:
 	$(MAKE) -C $(CUBEMX_DIR) clean
 

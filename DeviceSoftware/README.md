@@ -54,6 +54,7 @@ The following software is needed for building and debugging the program:
     gcc-arm-none-eabi \
     binutils-arm-none-eabi \
     gdb-multiarch \
+    cppcheck \
     openocd \
     stlink-tools \
     ddd \

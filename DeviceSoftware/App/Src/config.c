@@ -18,7 +18,7 @@ extern uint8_t __config_end__[];
 // The address of the start of the configuration area in flash
 // memory and the length of the area.
 #define CONFIG_FLASH_ADDR ((void *)__config_start__)
-#define CONFIG_FLASH_SIZE ((size_t)(__config_end__ - __config_start__))
+#define CONFIG_FLASH_SIZE ((size_t)((uintptr_t)__config_end__ - (uintptr_t)__config_start__))
 
 // The flash page number corresponding to this address
 #define CONFIG_FLASH_PAGE ((((uint32_t) CONFIG_FLASH_ADDR) - FLASH_BASE) / FLASH_PAGE_SIZE)

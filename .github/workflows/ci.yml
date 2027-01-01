@@ -1,0 +1,33 @@
+name: Embedded CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: DeviceSoftware
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+
+      - name: Install cppcheck
+        run: sudo apt-get update && sudo apt-get install -y cppcheck make
+
+      - name: Build with make
+        run: make -j$(nproc)
+
+      - name: Static analysis (App only)
+        run: make check
+
+      - name: Check Flash/RAM usage
+        run: arm-none-eabi-size CubeMX/build/CubeMX.elf

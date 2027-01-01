@@ -105,14 +105,14 @@ DHT22ReadingStatus_t DHT22TakeReading (DHT22SensorID_t dht22_id, DHT22Reading_t 
 
 	static uint32_t pulse_width [MAX_EDGES];
 	
+	if (! dht22_init_ok || ! reading)
+		return DHT22_ERROR;
+
 	reading->id = dht22_id;
 	reading->status = false;
 	reading->temperature = 0;
 	reading->humidity = 0;
 	
-	if (! dht22_init_ok || ! reading)
-		return DHT22_ERROR;
-
 	// Work out which pin we want to use (all on GPIO B)
 	uint32_t pin_mask;
 	switch (dht22_id) {

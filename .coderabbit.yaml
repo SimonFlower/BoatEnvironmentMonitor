@@ -1,0 +1,26 @@
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  path_instructions:
+    - path: "DeviceSoftware/App/**"
+      instructions: |
+        Application bare-metal C code for STM32 (no RTOS). Prioritize correctness:
+        missing volatile on ISR-shared state, non-atomic shared accesses, reentrancy,
+        unaligned DMA buffers, buffer bounds, integer overflow, and unintended
+        dynamic allocation after init.
+    - path: "DeviceSoftware/CubeMX/**"
+      instructions: |
+        STM32CubeMX-generated tree. Treat this as a boundary layer: flag any new
+        application logic being added here instead of App/, and do not suggest edits
+        outside /* USER CODE BEGIN */ and /* USER CODE END */ blocks in main.c or
+        other generated files.
+    - path: "DeviceSoftware/*.sh"
+      instructions: |
+        Shell scripts that patch CubeMX-generated Makefile and linker files, invoked 
+        by DeviceSoftware/Makefile. Check for: 
+        - Idempotency: safe to re-run after CubeMX regenerates files without duplicating rules, sections, or flags. 
+        - Fragile anchors: regex/sed/awk replacements that depend on exact CubeMX formatting 
+          or line numbers; flag missing error checks (set -euo pipefail) and unguarded temp-file writes. 
+        - Portability: POSIX/GNU bash compatibility in Linux CI (avoid WSL/Windows path assumptions or CRLF issues). 
+        - Boundary impact: verify changes stay aligned with the App/ vs CubeMX split and linker memory regions.
