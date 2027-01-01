@@ -167,6 +167,12 @@ DHT22ReadingStatus_t DHT22TakeReading (DHT22SensorID_t dht22_id, DHT22Reading_t 
     // Re-enable interrupts
     __set_PRIMASK(primask);
 
+	// no response at all means nothing is plugged in (the pull-up alone holds the line high)
+	if (n_edges == 0) {
+		DebugPrint (2, true, true, "DHT22 sensor ID %d: no response", (int) dht22_id);
+		return DHT22_NO_SENSOR;
+	}
+
 	// Debug dump of the pulse buffer
     DebugDump2 (3, "DHT22 sensor ID %d, dump pulse buffer, %d entries:", pulse_width, n_edges, (int) dht22_id, n_edges);
 

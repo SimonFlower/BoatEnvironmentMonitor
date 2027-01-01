@@ -125,7 +125,10 @@ void CommandProcesser (ConfigData_t * config, bool query_user, uint32_t timeout,
 		for (int count=0; count<4; count ++) {
 			size_t space_len;
 			size_t token_len = get_next_token (line_ptr, &space_len);
-			if (token_len == 0 && space_len == 0) {
+			if (count == 3) {
+				// the last parameter is the rest of the line, spaces and all
+				tokens [count] = line_ptr;
+			} else if (token_len == 0 && space_len == 0) {
 				// there were no more tokens
 				tokens [count] = "";
 			} else {
@@ -439,6 +442,10 @@ bool UserIOReadLine (char *buf, size_t size) {
 
     static size_t len = 0;
     uint8_t byte;
+
+	// a UART error (e.g. a glitch when plugging in) stops DMA reception
+	if (! UARTIsDMAUp (UART_STLINK))
+		UARTStart (UART_STLINK);
 
     while (UARTReceiveByte (UART_STLINK, &byte)) {
         if (byte == '\r' || byte == '\n') {

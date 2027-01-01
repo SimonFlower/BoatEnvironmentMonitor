@@ -14,6 +14,9 @@ static volatile bool adc_complete = false;
 // A flag to show that there was a conversion error
 static volatile bool conv_err = false;
 
+// DMA target - static so that a late transfer can't corrupt the stack
+static uint16_t dma_buf [N_ADC_SENSORS];
+
 // The controlling structure for ADC1
 extern ADC_HandleTypeDef hadc1;
 
@@ -24,25 +27,38 @@ extern ADC_HandleTypeDef hadc1;
  * @retval true if the readings were retrieved OK
  */
 bool ADCTakeReadings (int timeout, uint16_t *readings) {
+	static bool calibrated = false;
+
+	if (! calibrated) {
+		if (HAL_ADCEx_Calibration_Start (&hadc1, ADC_SINGLE_ENDED) != HAL_OK) {
+			DebugPrint (2, true, true, "ADC calibration failed");
+			return false;
+		}
+		calibrated = true;
+	}
+
 	adc_complete = false;
 	conv_err = false;
-	HAL_ADC_Start_DMA(&hadc1, (uint32_t *) readings, N_ADC_SENSORS);
+	if (HAL_ADC_Start_DMA (&hadc1, (uint32_t *) dma_buf, N_ADC_SENSORS) != HAL_OK) {
+		DebugPrint (2, true, true, "ADC failed to start");
+		return false;
+	}
 
 	uint32_t start = HAL_GetTick();
-	while ((HAL_GetTick() - start) < timeout) {
-		if (adc_complete) {
-			if (conv_err) {
-				DebugPrint (2, true, true, "ADC conversion error");
-				return false;
-			}
-			DebugPrint (2, true, true, "ADC readings: %u %u %u %u",
-						*readings, *(readings + 1),
-						*(readings + 2), *(readings + 3));
-			return true;
-		}
+	while (! adc_complete && (HAL_GetTick() - start) < (uint32_t) timeout)
+		;
+	HAL_ADC_Stop_DMA (&hadc1);
+
+	if (! adc_complete || conv_err) {
+		DebugPrint (2, true, true, adc_complete ? "ADC conversion error" : "Timeout waiting for ADC");
+		return false;
 	}
-	DebugPrint (2, true, true, "Timeout waiting for ADC");
-	return false;
+
+	for (int i=0; i<N_ADC_SENSORS; i++)
+		readings[i] = dma_buf[i];
+	DebugPrint (2, true, true, "ADC readings: %u %u %u %u",
+	            readings[0], readings[1], readings[2], readings[3]);
+	return true;
 }
 
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc) {

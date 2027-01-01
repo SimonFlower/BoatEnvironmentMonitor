@@ -3,6 +3,7 @@
 
 #include <time.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 bool RTC_SetFromTimeT(time_t epoch_utc);
 bool RTC_IsTimePlausible(void);
